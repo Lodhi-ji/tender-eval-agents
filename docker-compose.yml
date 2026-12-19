@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tender
+      POSTGRES_PASSWORD: ${TENDER_DB_PASSWORD:?set TENDER_DB_PASSWORD}
+      POSTGRES_DB: tender
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tender"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      TENDER_DATABASE_URL: postgresql+psycopg://tender:${TENDER_DB_PASSWORD}@postgres:5432/tender
+      TENDER_DATA_DIR: /data
+      TENDER_REVIEWER_TOKENS: ${TENDER_REVIEWER_TOKENS:-}
+      TENDER_OFFLINE: "true"
+    volumes:
+      - ./data:/data
+      - ./models:/models:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        TENDER_BACKEND_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
